@@ -20,10 +20,21 @@ const SAMPLE_TOPICS = [
   'What role does technology play in education?',
   'Discuss the importance of work-life balance.',
   'How do you approach learning new skills?',
+  'What are your career aspirations and why?',
+  'Discuss the importance of continuous learning.',
+  'How do you define success?',
+  'What makes a good leader?',
+  'Describe your favorite book or movie and why.',
 ];
 
 export default function TopicScreen({ topic, isLoading, onContinue }: TopicScreenProps) {
   const [thinkingTime, setThinkingTime] = useState(60);
+  const [mounted, setMounted] = useState(false);
+
+  // Use effect to ensure we only render after client-side hydration is complete
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (thinkingTime <= 0) return;
@@ -39,6 +50,9 @@ export default function TopicScreen({ topic, isLoading, onContinue }: TopicScree
     return <LoadingSpinner message="Generating topic for you..." />;
   }
 
+  // Ensure stable topic rendering - use the passed topic or a stable selection
+  const displayTopic = topic || (mounted ? SAMPLE_TOPICS[0] : SAMPLE_TOPICS[0]);
+
   return (
     <div className="card mx-auto max-w-2xl">
       <div className="text-center">
@@ -47,7 +61,7 @@ export default function TopicScreen({ topic, isLoading, onContinue }: TopicScree
 
         <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-8 mb-8 border-2 border-blue-200">
           <p className="text-xl text-gray-800 leading-relaxed font-semibold">
-            {topic || SAMPLE_TOPICS[Math.floor(Math.random() * SAMPLE_TOPICS.length)]}
+            {displayTopic}
           </p>
         </div>
 
