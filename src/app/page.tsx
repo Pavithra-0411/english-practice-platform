@@ -9,8 +9,27 @@ import type { AppState, EvaluationResponse } from '@/types';
 
 type Stage = 'topic' | 'recording' | 'feedback';
 
+const SAMPLE_TOPICS = [
+  'Describe your ideal vacation and why.',
+  'What is the most important skill for success in the modern workplace?',
+  'Discuss the impact of social media on society.',
+  'How do you handle stress and challenges in your daily life?',
+  'What does teamwork mean to you?',
+  'Describe a time you overcame a significant challenge.',
+  'How do you stay motivated to achieve your goals?',
+  'What role does technology play in education?',
+  'Discuss the importance of work-life balance.',
+  'How do you approach learning new skills?',
+  'What are your career aspirations and why?',
+  'Discuss the importance of continuous learning.',
+  'How do you define success?',
+  'What makes a good leader?',
+  'Describe your favorite book or movie and why.',
+];
+
 export default function Home() {
   const [stage, setStage] = useState<Stage>('topic');
+  const [mounted, setMounted] = useState(false);
   const [state, setState] = useState<AppState>({
     topic: null,
     transcript: null,
@@ -19,35 +38,17 @@ export default function Home() {
     error: null,
   });
 
-  // Generate topic on mount
+  // Generate topic only after client-side hydration is complete
   useEffect(() => {
+    setMounted(true);
     generateTopic();
   }, []);
 
-  const generateTopic = async () => {
+  const generateTopic = () => {
     setState((prev) => ({ ...prev, isLoading: true, error: null }));
 
-    const SAMPLE_TOPICS = [
-      'Describe your ideal vacation and why.',
-      'What is the most important skill for success in the modern workplace?',
-      'Discuss the impact of social media on society.',
-      'How do you handle stress and challenges in your daily life?',
-      'What does teamwork mean to you?',
-      'Describe a time you overcame a significant challenge.',
-      'How do you stay motivated to achieve your goals?',
-      'What role does technology play in education?',
-      'Discuss the importance of work-life balance.',
-      'How do you approach learning new skills?',
-      'What are your career aspirations and why?',
-      'Discuss the importance of continuous learning.',
-      'How do you define success?',
-      'What makes a good leader?',
-      'Describe your favorite book or movie and why.',
-    ];
-
     try {
-      // Simulate API call to Gemini (optional for more dynamic topics)
-      // For MVP, use predefined topics
+      // Select random topic on client side only
       const randomTopic = SAMPLE_TOPICS[Math.floor(Math.random() * SAMPLE_TOPICS.length)];
 
       setState((prev) => ({
@@ -119,6 +120,17 @@ export default function Home() {
   const handleContinueFromTopic = () => {
     setStage('recording');
   };
+
+  // Don't render until client hydration is complete
+  if (!mounted) {
+    return (
+      <main className="min-h-screen bg-gradient-to-br from-purple-600 via-blue-600 to-indigo-700 py-8">
+        <div className="container-main">
+          <LoadingSpinner message="Initializing..." />
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-screen bg-gradient-to-br from-purple-600 via-blue-600 to-indigo-700 py-8">
