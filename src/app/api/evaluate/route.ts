@@ -60,10 +60,12 @@ export async function POST(req: NextRequest) {
     if (!geminiApiKey) {
       console.error('GOOGLE_GEMINI_API_KEY is not configured');
       return NextResponse.json(
-        { error: 'Server configuration error' },
+        { error: 'Server configuration error: Missing API key' },
         { status: 500 }
       );
     }
+
+    console.log('Using Gemini API Key (first 10 chars):', geminiApiKey.substring(0, 10) + '...');
 
     const requestBody = {
       contents: [
@@ -83,8 +85,11 @@ export async function POST(req: NextRequest) {
       },
     };
 
+    console.log('Calling Gemini API endpoint...');
+
+    // Try gemini-2.0-flash first (newest model)
     const geminiResponse = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiApiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${geminiApiKey}`,
       {
         method: 'POST',
         headers: {
@@ -94,13 +99,46 @@ export async function POST(req: NextRequest) {
       }
     );
 
+    console.log('Gemini API Response Status:', geminiResponse.status);
+
     if (!geminiResponse.ok) {
-      const error = await geminiResponse.text();
-      console.error('Gemini API error:', error);
-      return NextResponse.json(
-        { error: 'Evaluation service failed. Please try again.' },
-        { status: geminiResponse.status }
+      const errorText = await geminiResponse.text();
+      console.error('Gemini API error (gemini-2.0-flash):', errorText);
+
+      // If gemini-2.0-flash fails, try gemini-1.5-pro
+      console.log('Trying fallback model: gemini-1.5-pro...');
+      const fallbackResponse = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-pro:generateContent?key=${geminiApiKey}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(requestBody),
+        }
       );
+
+      if (!fallbackResponse.ok) {
+        const fallbackError = await fallbackResponse.text();
+        console.error('Gemini API error (gemini-1.5-pro):', fallbackError);
+        return NextResponse.json(
+          { error: `Evaluation service failed: ${fallbackError}` },
+          { status: 500 }
+        );
+      }
+
+      const result = await fallbackResponse.json();
+      const responseText = result.candidates?.[0]?.content?.parts?.[0]?.text || '';
+
+      if (!responseText) {
+        return NextResponse.json(
+          { error: 'No evaluation response received' },
+          { status: 500 }
+        );
+      }
+
+      // Parse and return evaluation
+      return parseAndReturnEvaluation(responseText);
     }
 
     const result = await geminiResponse.json();
@@ -113,29 +151,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Parse JSON from response (handle markdown code blocks)
-    let jsonMatch = responseText.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
-      console.error('Could not parse JSON from response:', responseText);
-      return NextResponse.json(
-        { error: 'Invalid evaluation response format' },
-        { status: 500 }
-      );
-    }
-
-    const evaluation: EvaluationResponse = JSON.parse(jsonMatch[0]);
-
-    // Validate response structure
-    if (
-      !evaluation.grammarMistakes ||
-      !evaluation.vocabularyEnhancements ||
-      !evaluation.fillerWords ||
-      !evaluation.fluencyScore
-    ) {
-      throw new Error('Invalid evaluation response structure');
-    }
-
-    return NextResponse.json(evaluation);
+    return parseAndReturnEvaluation(responseText);
   } catch (error) {
     console.error('Evaluation error:', error);
     const errorMessage =
@@ -145,4 +161,30 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+function parseAndReturnEvaluation(responseText: string) {
+  // Parse JSON from response (handle markdown code blocks)
+  let jsonMatch = responseText.match(/\{[\s\S]*\}/);
+  if (!jsonMatch) {
+    console.error('Could not parse JSON from response:', responseText);
+    return NextResponse.json(
+      { error: 'Invalid evaluation response format' },
+      { status: 500 }
+    );
+  }
+
+  const evaluation: EvaluationResponse = JSON.parse(jsonMatch[0]);
+
+  // Validate response structure
+  if (
+    !evaluation.grammarMistakes ||
+    !evaluation.vocabularyEnhancements ||
+    !evaluation.fillerWords ||
+    !evaluation.fluencyScore
+  ) {
+    throw new Error('Invalid evaluation response structure');
+  }
+
+  return NextResponse.json(evaluation);
 }
